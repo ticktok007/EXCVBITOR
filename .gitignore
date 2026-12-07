@@ -1,0 +1,24 @@
+# Secrets & environment
+.env
+
+# Model weights & checkpoints
+*.pt
+*.pth
+*.safetensors
+checkpoints/
+
+# Experiment tracking & audit artifacts
+mlruns/
+audit_log.jsonl
+commitments/*.json
+commitments/*.tsr
+commitments/*.tsq
+
+# Python / tooling caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
