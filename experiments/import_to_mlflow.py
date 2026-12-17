@@ -128,10 +128,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Import Kaggle/remote JSON logs into local MLflow.")
     parser.add_argument(
         "--glob",
-        dest="pattern",
+        dest="patterns",
         type=str,
-        default="checkpoints/baseline_iid_E2_s*_progress.json",
-        help="Glob pattern matching *_progress.json files.",
+        nargs="+",
+        default=["checkpoints/baseline_iid_E2_s*_progress.json"],
+        help="Glob pattern(s) or expanded file paths matching *_progress.json files.",
     )
     parser.add_argument("--experiment", type=str, default="baseline")
     parser.add_argument("--tracking-uri", type=str, default=None)
@@ -141,9 +142,15 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    matched = [Path(p) for p in sorted(glob.glob(args.pattern))]
+    matched_set: set[Path] = set()
+    for pat in args.patterns:
+        expanded = glob.glob(pat)
+        if expanded:
+            matched_set.update(Path(p) for p in expanded)
+        elif Path(pat).exists():
+            matched_set.add(Path(pat))
     import_progress_files(
-        matched,
+        sorted(matched_set),
         experiment=args.experiment,
         tracking_uri=args.tracking_uri,
         compute_tag=args.compute,
