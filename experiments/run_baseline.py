@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 from pathlib import Path
 
 import flwr as fl
@@ -19,6 +20,12 @@ from client.dataloader import (
     partition_dirichlet,
     partition_iid,
     split_server_reference_and_eval,
+)
+from config.mlflow_setup import (
+    DEFAULT_TRACKING_URI,
+    assert_safe_mlflow_payload,
+    load_dotenv_into_environ,
+    validate_localhost_tracking_uri,
 )
 from model.resnet_cifar import build_resnet18_cifar
 from server.strategy import build_fedavg_strategy
@@ -120,6 +127,12 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument("--num-cpus-per-client", type=int, default=1)
+    parser.add_argument(
+        "--tracking-uri",
+        type=str,
+        default=None,
+        help="MLflow tracking URI (defaults to MLFLOW_TRACKING_URI in .env or http://127.0.0.1:5000).",
+    )
     parser.add_argument("--experiment", type=str, default="baseline")
     parser.add_argument("--no-mlflow", action="store_true")
     return parser.parse_args()
@@ -188,31 +201,38 @@ def main() -> None:
         )
         return
 
+    load_dotenv_into_environ()
+    tracking_uri = validate_localhost_tracking_uri(
+        args.tracking_uri or os.environ.get("MLFLOW_TRACKING_URI", DEFAULT_TRACKING_URI)
+    )
+    mlflow.set_tracking_uri(tracking_uri)
     mlflow.set_experiment(args.experiment)
+
+    tags = {
+        "phase": "1",
+        "dataset": "cifar10",
+        "model": "resnet18_cifar",
+        "partition": args.partition,
+        "seed": str(args.seed),
+    }
+    params = {
+        "n_clients": args.n_clients,
+        "rounds": args.rounds,
+        "local_epochs": args.local_epochs,
+        "batch_size": args.batch_size,
+        "lr": args.lr,
+        "partition": args.partition,
+        "alpha": args.alpha,
+        "seed": args.seed,
+        "num_gpus_per_client": args.num_gpus_per_client,
+    }
+    assert_safe_mlflow_payload(tags)
+    assert_safe_mlflow_payload(params)
+
     run_name = f"fedavg_{args.partition}_a{args.alpha}_s{args.seed}"
     with mlflow.start_run(run_name=run_name):
-        mlflow.set_tags(
-            {
-                "phase": "1",
-                "dataset": "cifar10",
-                "model": "resnet18_cifar",
-                "partition": args.partition,
-                "seed": str(args.seed),
-            }
-        )
-        mlflow.log_params(
-            {
-                "n_clients": args.n_clients,
-                "rounds": args.rounds,
-                "local_epochs": args.local_epochs,
-                "batch_size": args.batch_size,
-                "lr": args.lr,
-                "partition": args.partition,
-                "alpha": args.alpha,
-                "seed": args.seed,
-                "num_gpus_per_client": args.num_gpus_per_client,
-            }
-        )
+        mlflow.set_tags(tags)
+        mlflow.log_params(params)
         fl.simulation.start_simulation(
             client_fn=client_fn,
             num_clients=args.n_clients,

@@ -1,11 +1,15 @@
 # Secrets & environment
 .env
+.mlflow_auth.ini
+basic_auth.db
+mlflow.db
 
 # Model weights & checkpoints
 *.pt
 *.pth
 *.safetensors
 checkpoints/
+data/
 
 # Experiment tracking & audit artifacts
 mlruns/
