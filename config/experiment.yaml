@@ -1,0 +1,38 @@
+# FedMark Experiment Hyperparameters (NEVER store secrets here; use .env)
+
+# Federated learning core
+n_clients: 10
+rounds: 50
+local_epochs: 2
+lr: 0.06
+min_lr: 0.001
+warmup_rounds: 3
+server_momentum: 0.0
+momentum: 0.9
+weight_decay: 0.0005
+batch_size: 64
+alpha_dirichlet: 0.5
+num_gpus_per_client: 0.5  # Safe cap (<=2 concurrent clients) for 4 GB RTX 3050
+
+# Layer 2 — Ownership watermark (validated in SPIKE Days 9-11)
+watermark_lr: 0.0020
+watermark_K_max: 120
+watermark_momentum: 0.9
+watermark_start_round: 5
+early_stop_threshold: 0.95
+clean_interleave_every: 3
+clean_lr_scale: 8.0
+clean_ref_batch_size: 256
+trigger_n_pixels: 16
+trigger_blend_alpha: 0.35
+watermark_class: 0
+n_trigger_queries: 50
+
+# Layer 3 — Traitor tracing (client fingerprinting)
+delta_min: 0.001
+delta_max: 0.1
+
+# Evaluation & Byzantine defence
+n_seeds_headline: 5
+n_seeds_sweep: 3
+krum_f: 2
