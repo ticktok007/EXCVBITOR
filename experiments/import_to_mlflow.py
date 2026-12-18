@@ -53,8 +53,7 @@ def import_progress_files(
     mlflow.set_tracking_uri(resolved_uri)
     mlflow.set_experiment(experiment)
 
-    final_accs: list[float] = []
-    per_seed: dict[int, float] = {}
+    grouped_accs: dict[str, dict[int, float]] = {}
 
     for path in sorted(files):
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -73,6 +72,8 @@ def import_progress_files(
             "seed": str(seed),
             "compute": compute_tag,
         }
+        if partition == "dirichlet":
+            tags["alpha"] = str(alpha)
         assert_safe_mlflow_payload(tags)
         assert_safe_mlflow_payload(cfg)
 
@@ -94,34 +95,40 @@ def import_progress_files(
                 mlflow.log_metrics(metrics, step=step)
 
         final_acc = float(history[-1]["test_accuracy"])
-        final_accs.append(final_acc)
-        per_seed[seed] = final_acc
+        group_key = "iid" if partition == "iid" else f"dirichlet (alpha={alpha})"
+        grouped_accs.setdefault(group_key, {})[seed] = final_acc
         logger.info(
-            "Imported %s -> seed=%d (%d rounds, final_acc=%.4f)",
+            "Imported %s -> %s seed=%d (%d rounds, final_acc=%.4f)",
             path.name,
+            group_key,
             seed,
             len(history),
             final_acc,
         )
 
-    summary = summarize_seed_accuracies(final_accs)
-    logger.info(
-        "=== IMPORTED %s SUMMARY (%d seeds, df=%d, t=%.4f) ===\n"
-        "  Per-seed accuracies: %s\n"
-        "  Mean +/- 95%% CI: %.4f +/- %.4f (%.2f%% +/- %.2f%%) | Range: [%.2f%%, %.2f%%]",
-        experiment.upper(),
-        len(final_accs),
-        int(summary["df"]),
-        summary["t_crit"],
-        {s: round(a, 4) for s, a in sorted(per_seed.items())},
-        summary["mean"],
-        summary["ci95_half_width"],
-        summary["mean"] * 100.0,
-        summary["ci95_half_width"] * 100.0,
-        summary["ci95_low"] * 100.0,
-        summary["ci95_high"] * 100.0,
-    )
-    return {"per_seed": per_seed, "summary": summary}
+    summaries: dict[str, Any] = {}
+    for group_key, seed_map in grouped_accs.items():
+        accs = [seed_map[s] for s in sorted(seed_map)]
+        summary = summarize_seed_accuracies(accs)
+        summaries[group_key] = {"per_seed": seed_map, "summary": summary}
+        logger.info(
+            "=== IMPORTED %s | %s (%d seeds, df=%d, t=%.4f) ===\n"
+            "  Per-seed accuracies: %s\n"
+            "  Mean +/- 95%% CI: %.4f +/- %.4f (%.2f%% +/- %.2f%%) | Range: [%.2f%%, %.2f%%]",
+            experiment.upper(),
+            group_key,
+            len(accs),
+            int(summary["df"]),
+            summary["t_crit"],
+            {s: round(a, 4) for s, a in sorted(seed_map.items())},
+            summary["mean"],
+            summary["ci95_half_width"],
+            summary["mean"] * 100.0,
+            summary["ci95_half_width"] * 100.0,
+            summary["ci95_low"] * 100.0,
+            summary["ci95_high"] * 100.0,
+        )
+    return summaries
 
 
 def parse_args() -> argparse.Namespace:
