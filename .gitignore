@@ -3,6 +3,10 @@
 .mlflow_auth.ini
 basic_auth.db
 mlflow.db
+certs/
+docker/certs/
+*.key
+*.srl
 
 # Model weights & checkpoints
 *.pt
@@ -14,6 +18,7 @@ data/
 # Experiment tracking & audit artifacts
 mlruns/
 audit_log.jsonl
+registry.json
 commitments/*.json
 commitments/*.tsr
 commitments/*.tsq

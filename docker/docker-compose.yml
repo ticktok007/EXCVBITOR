@@ -1,0 +1,83 @@
+# FedMark TLS-enabled SuperLink + ClientApp stack for pinned flwr==1.8.0.
+#
+# IMPORTANT (flwr==1.8.0 exact CLI API):
+#   - In flwr 1.8.0, `flower-superlink` accepts `--certificates CA_CERT SERVER_CERT PRIVATE_KEY`
+#     for gRPC-rere TLS (the newer `--ssl-ca-certfile/--ssl-certfile/--ssl-keyfile` split was
+#     introduced in flwr >= 1.10; in 1.8.0 `--ssl-certfile/--ssl-keyfile` apply only to `--rest`).
+#   - Client containers run `flower-client-app` (renamed to `flower-supernode` in flwr >= 1.10)
+#     with `--root-certificates /certs/ca-cert.pem` and NEVER mount `server-key.pem` or `ca-key.pem`.
+#   - Before running: execute `bash docker/gen_certs.sh certs` from the repo root.
+
+services:
+  superlink:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: fedmark-superlink
+    entrypoint: ["flower-superlink"]
+    command:
+      - "--certificates"
+      - "/certs/ca-cert.pem"
+      - "/certs/server-cert.pem"
+      - "/certs/server-key.pem"
+      - "--driver-api-address"
+      - "0.0.0.0:9091"
+      - "--grpc-rere-fleet-api-address"
+      - "0.0.0.0:9092"
+    ports:
+      - "127.0.0.1:9091:9091"
+      - "127.0.0.1:9092:9092"
+    volumes:
+      - ../certs/ca-cert.pem:/certs/ca-cert.pem:ro
+      - ../certs/server-cert.pem:/certs/server-cert.pem:ro
+      - ../certs/server-key.pem:/certs/server-key.pem:ro
+    networks:
+      - fedmark-net
+    restart: unless-stopped
+
+  client-0:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: fedmark-client-0
+    entrypoint: ["flower-client-app"]
+    command:
+      - "--root-certificates"
+      - "/certs/ca-cert.pem"
+      - "--server"
+      - "superlink:9092"
+      - "client.app:app"
+    environment:
+      - FEDMARK_CLIENT_ID=0
+    volumes:
+      # Least privilege: clients only mount the public CA root certificate (read-only).
+      - ../certs/ca-cert.pem:/certs/ca-cert.pem:ro
+    depends_on:
+      - superlink
+    networks:
+      - fedmark-net
+
+  client-1:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: fedmark-client-1
+    entrypoint: ["flower-client-app"]
+    command:
+      - "--root-certificates"
+      - "/certs/ca-cert.pem"
+      - "--server"
+      - "superlink:9092"
+      - "client.app:app"
+    environment:
+      - FEDMARK_CLIENT_ID=1
+    volumes:
+      - ../certs/ca-cert.pem:/certs/ca-cert.pem:ro
+    depends_on:
+      - superlink
+    networks:
+      - fedmark-net
+
+networks:
+  fedmark-net:
+    driver: bridge
