@@ -1,0 +1,86 @@
+# FedMark GPU + TLS Docker Compose Stack (1 server + 3 clients on bridge network)
+# Prerequisites:
+#   1. bash docker/gen_certs.sh certs   (generates EC P-256 CA + SAN server cert)
+#   2. Docker Desktop with WSL2 backend + NVIDIA Container Toolkit
+# Run:
+#   docker compose up --build --abort-on-container-exit
+
+services:
+  fedmark-server:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.server
+    container_name: fedmark-server
+    environment:
+      - FEDMARK_SERVER_ADDR=0.0.0.0:8080
+      - FEDMARK_ROUNDS=3
+      - FEDMARK_MIN_CLIENTS=3
+      - FEDMARK_CA_CERT=/certs/ca-cert.pem
+      - FEDMARK_SERVER_CERT=/certs/server-cert.pem
+      - FEDMARK_SERVER_KEY=/certs/server-key.pem
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./certs:/certs:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks:
+      - fedmark-net
+
+  fedmark-client-0:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.client
+    container_name: fedmark-client-0
+    environment:
+      - FEDMARK_CLIENT_ID=0
+      - FEDMARK_SERVER_ADDR=fedmark-server:8080
+      - FEDMARK_CA_CERT=/certs/ca-cert.pem
+    volumes:
+      # Least privilege: mount only the public CA cert (read-only) to clients.
+      - ./certs/ca-cert.pem:/certs/ca-cert.pem:ro
+    depends_on:
+      - fedmark-server
+    networks:
+      - fedmark-net
+
+  fedmark-client-1:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.client
+    container_name: fedmark-client-1
+    environment:
+      - FEDMARK_CLIENT_ID=1
+      - FEDMARK_SERVER_ADDR=fedmark-server:8080
+      - FEDMARK_CA_CERT=/certs/ca-cert.pem
+    volumes:
+      - ./certs/ca-cert.pem:/certs/ca-cert.pem:ro
+    depends_on:
+      - fedmark-server
+    networks:
+      - fedmark-net
+
+  fedmark-client-2:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.client
+    container_name: fedmark-client-2
+    environment:
+      - FEDMARK_CLIENT_ID=2
+      - FEDMARK_SERVER_ADDR=fedmark-server:8080
+      - FEDMARK_CA_CERT=/certs/ca-cert.pem
+    volumes:
+      - ./certs/ca-cert.pem:/certs/ca-cert.pem:ro
+    depends_on:
+      - fedmark-server
+    networks:
+      - fedmark-net
+
+networks:
+  fedmark-net:
+    driver: bridge

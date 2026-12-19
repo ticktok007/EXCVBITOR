@@ -1,0 +1,23 @@
+# FedMark Client Container (PyTorch 2.3.1 + CUDA 12.1 + pinned flwr==1.8.0)
+FROM pytorch/pytorch:2.3.1-cuda12.1-cudnn8-runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app
+
+RUN useradd -m -u 1000 fedmark
+WORKDIR /app
+
+RUN pip install --no-cache-dir \
+    flwr==1.8.0 \
+    cryptography==42.0.8 \
+    safetensors==0.4.3 \
+    scipy==1.13.0 \
+    strictyaml==1.7.3
+
+COPY --chown=fedmark:fedmark client/ /app/client/
+COPY --chown=fedmark:fedmark model/ /app/model/
+COPY --chown=fedmark:fedmark config/ /app/config/
+
+USER fedmark
+CMD ["python", "-m", "client.run_client"]

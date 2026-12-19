@@ -1,0 +1,29 @@
+# FedMark Server Container (PyTorch 2.3.1 + CUDA 12.1 + pinned flwr==1.8.0)
+FROM pytorch/pytorch:2.3.1-cuda12.1-cudnn8-runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app
+
+RUN useradd -m -u 1000 fedmark
+WORKDIR /app
+
+RUN pip install --no-cache-dir \
+    flwr==1.8.0 \
+    mlflow==2.14.0 \
+    sqlalchemy==2.0.36 \
+    cryptography==42.0.8 \
+    safetensors==0.4.3 \
+    scipy==1.13.0 \
+    strictyaml==1.7.3
+
+COPY --chown=fedmark:fedmark server/ /app/server/
+COPY --chown=fedmark:fedmark model/ /app/model/
+COPY --chown=fedmark:fedmark config/ /app/config/
+COPY --chown=fedmark:fedmark watermark/ /app/watermark/
+COPY --chown=fedmark:fedmark forensics/ /app/forensics/
+COPY --chown=fedmark:fedmark utils/ /app/utils/
+
+USER fedmark
+EXPOSE 8080
+CMD ["python", "-m", "server.run_server"]

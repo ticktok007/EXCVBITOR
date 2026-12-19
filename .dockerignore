@@ -1,0 +1,19 @@
+# Exclude secrets, large datasets/checkpoints, and VCS metadata from Docker build context
+.git/
+.env
+.mlflow_auth.ini
+certs/
+docker/certs/
+checkpoints/
+data/
+mlruns/
+notebooks/
+docs/
+tests/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+registry.json
+audit_log.jsonl
