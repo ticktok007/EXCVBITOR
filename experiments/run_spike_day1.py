@@ -23,6 +23,7 @@ from client.dataloader import (
     partition_iid,
     split_server_reference_and_eval,
 )
+from config.config import load_experiment_config
 from config.secrets import generate_master_secret, load_master_secret
 from experiments.run_baseline import evaluate_global_model, make_central_evaluator
 from model.resnet_cifar import build_resnet18_cifar
@@ -84,12 +85,13 @@ def _measure_trigger_accuracy(
 
 
 def main() -> None:
+    cfg = load_experiment_config()
     seed = 42
-    n_clients = 5
-    rounds = 10
-    local_epochs = 2
-    batch_size = 64
-    lr = 0.05
+    n_clients = min(5, cfg.n_clients)
+    rounds = min(10, cfg.rounds)
+    local_epochs = cfg.local_epochs
+    batch_size = cfg.batch_size
+    lr = cfg.lr
 
     seed_everything(seed)
     _load_dotenv_if_needed()
@@ -106,13 +108,14 @@ def main() -> None:
     trigger = derive_trigger_pattern(
         master_bytes,
         trigger_index=0,
-        n_pixels=16,
+        n_pixels=cfg.trigger_size,
         image_size=32,
-        watermark_class=0,
+        watermark_class=cfg.watermark_class,
+        blend_alpha=cfg.trigger_blend_alpha,
     )
     triggered_pairs, ssim_scores = trigger.build_trigger_dataset(
         server_ref,
-        n_triggers=50,
+        n_triggers=cfg.n_trigger_queries,
         seed=seed,
         normalized_input=True,
     )

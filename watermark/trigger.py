@@ -156,6 +156,7 @@ def derive_trigger_pattern(
     n_pixels: int = 16,
     image_size: int = 32,
     watermark_class: int = 0,
+    blend_alpha: float = 0.35,
 ) -> TriggerPattern:
     """Deterministically derive a sparse trigger pattern via HKDF-SHA256.
 
@@ -205,4 +206,5 @@ def derive_trigger_pattern(
         positions=positions,
         intensities=intensities,
         watermark_class=watermark_class,
+        blend_alpha=blend_alpha,
     )

@@ -23,7 +23,7 @@ early_stop_threshold: 0.95
 clean_interleave_every: 3
 clean_lr_scale: 8.0
 clean_ref_batch_size: 256
-trigger_n_pixels: 16
+trigger_size: 16
 trigger_blend_alpha: 0.35
 watermark_class: 0
 n_trigger_queries: 50

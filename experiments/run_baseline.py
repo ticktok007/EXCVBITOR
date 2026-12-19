@@ -32,6 +32,7 @@ from client.dataloader import (
     partition_iid,
     split_server_reference_and_eval,
 )
+from config.config import DEFAULT_CONFIG_PATH, load_experiment_config
 from config.mlflow_setup import (
     DEFAULT_TRACKING_URI,
     assert_safe_mlflow_payload,
@@ -287,8 +288,8 @@ def _run_sequential_seed(
                 {
                     "local_epochs": args.local_epochs,
                     "lr": round_lr,
-                    "momentum": 0.9,
-                    "weight_decay": 5e-4,
+                    "momentum": args.momentum,
+                    "weight_decay": args.weight_decay,
                     "seed": seed + r * 100 + idx,
                 },
             )
@@ -393,34 +394,42 @@ def _run_sequential_seed(
 
 
 def parse_args() -> argparse.Namespace:
+    pre_parser = argparse.ArgumentParser(add_help=False)
+    pre_parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH)
+    pre_args, _ = pre_parser.parse_known_args()
+    cfg = load_experiment_config(pre_args.config)
+
     parser = argparse.ArgumentParser(
         description="Run FedMark baseline FedAvg simulation on CIFAR-10."
     )
-    parser.add_argument("--n-clients", type=int, default=10)
-    parser.add_argument("--rounds", type=int, default=50)
-    parser.add_argument("--local-epochs", type=int, default=2)
-    parser.add_argument("--batch-size", type=int, default=64)
-    parser.add_argument("--lr", type=float, default=0.06)
-    parser.add_argument("--min-lr", type=float, default=0.001)
-    parser.add_argument("--warmup-rounds", type=int, default=3)
+    parser.add_argument("--config", type=Path, default=pre_args.config)
+    parser.add_argument("--n-clients", type=int, default=cfg.n_clients)
+    parser.add_argument("--rounds", type=int, default=cfg.rounds)
+    parser.add_argument("--local-epochs", type=int, default=cfg.local_epochs)
+    parser.add_argument("--batch-size", type=int, default=cfg.batch_size)
+    parser.add_argument("--lr", type=float, default=cfg.lr)
+    parser.add_argument("--min-lr", type=float, default=cfg.min_lr)
+    parser.add_argument("--warmup-rounds", type=int, default=cfg.warmup_rounds)
+    parser.add_argument("--momentum", type=float, default=cfg.momentum)
+    parser.add_argument("--weight-decay", type=float, default=cfg.weight_decay)
     parser.add_argument(
         "--server-momentum",
         type=float,
-        default=0.0,
+        default=cfg.server_momentum,
         help="Optional FedAvgM server momentum (0.0 = standard FedAvg).",
     )
     parser.add_argument(
         "--lr-schedule",
         choices=["cosine", "constant"],
         default="cosine",
-        help="Per-round client LR schedule (cosine decays base_lr -> 1e-3 across rounds).",
+        help="Per-round client LR schedule (cosine decays base_lr -> min_lr across rounds).",
     )
     parser.add_argument(
         "--partition",
         choices=["iid", "dirichlet"],
         default="iid",
     )
-    parser.add_argument("--alpha", type=float, default=0.5)
+    parser.add_argument("--alpha", type=float, default=cfg.alpha_dirichlet)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
         "--seeds",
@@ -439,10 +448,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--num-gpus-per-client",
         type=float,
-        default=0.5,
+        default=cfg.num_gpus_per_client,
         help=(
-            "Ray GPU fraction per client (used with --engine ray). Default 0.5 caps "
-            "concurrency to 2 clients on a 4 GB RTX 3050 to avoid VRAM OOM."
+            "Ray GPU fraction per client (used with --engine ray). Default from config "
+            "caps concurrency to 2 clients on a 4 GB RTX 3050 to avoid VRAM OOM."
         ),
     )
     parser.add_argument("--num-cpus-per-client", type=int, default=1)

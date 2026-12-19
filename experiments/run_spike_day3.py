@@ -33,6 +33,7 @@ from client.dataloader import (
     partition_iid,
     split_server_reference_and_eval,
 )
+from config.config import DEFAULT_CONFIG_PATH, load_experiment_config
 from config.secrets import generate_master_secret, load_master_secret
 from experiments.run_baseline import evaluate_global_model, make_central_evaluator
 from model.resnet_cifar import build_resnet18_cifar
@@ -307,19 +308,25 @@ def run_fl_simulation(
 
 
 def parse_args() -> argparse.Namespace:
+    pre_parser = argparse.ArgumentParser(add_help=False)
+    pre_parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH)
+    pre_args, _ = pre_parser.parse_known_args()
+    cfg = load_experiment_config(pre_args.config)
+
     p = argparse.ArgumentParser(description="Run SPIKE Day 3 (20-round watermarked vs baseline FL).")
+    p.add_argument("--config", type=Path, default=pre_args.config)
     p.add_argument("--calibrate-only", action="store_true")
-    p.add_argument("--rounds", type=int, default=20)
-    p.add_argument("--n-clients", type=int, default=5)
+    p.add_argument("--rounds", type=int, default=min(20, cfg.rounds))
+    p.add_argument("--n-clients", type=int, default=min(5, cfg.n_clients))
     p.add_argument("--local-epochs", type=int, default=1)
-    p.add_argument("--batch-size", type=int, default=128)
-    p.add_argument("--client-lr", type=float, default=0.1)
-    p.add_argument("--lr-wm", type=float, default=0.0020)
-    p.add_argument("--k-max", type=int, default=120)
-    p.add_argument("--start-round", type=int, default=5)
-    p.add_argument("--early-stop", type=float, default=0.95)
-    p.add_argument("--clean-interleave-every", type=int, default=3)
-    p.add_argument("--clean-lr-scale", type=float, default=8.0)
+    p.add_argument("--batch-size", type=int, default=cfg.batch_size)
+    p.add_argument("--client-lr", type=float, default=cfg.lr)
+    p.add_argument("--lr-wm", type=float, default=cfg.watermark_lr)
+    p.add_argument("--k-max", type=int, default=cfg.watermark_K_max)
+    p.add_argument("--start-round", type=int, default=cfg.watermark_start_round)
+    p.add_argument("--early-stop", type=float, default=cfg.early_stop_threshold)
+    p.add_argument("--clean-interleave-every", type=int, default=cfg.clean_interleave_every)
+    p.add_argument("--clean-lr-scale", type=float, default=cfg.clean_lr_scale)
     p.add_argument("--reuse-baseline", action="store_true", help="Reuse cached baseline history if matching config exists.")
     p.add_argument("--baseline-only", action="store_true", help="Run and cache the non-watermarked baseline only.")
     p.add_argument("--train-subset", type=int, default=0, help="Optional subset size for fast dry-runs (0 = full 50k).")
@@ -339,16 +346,18 @@ def main() -> None:
     trainset, testset = load_cifar10(Path("./data"), download=False)
     server_ref, held_out_eval = split_server_reference_and_eval(testset, seed=args.seed)
 
+    cfg = load_experiment_config(args.config)
     trigger = derive_trigger_pattern(
         master_bytes,
         trigger_index=0,
-        n_pixels=16,
+        n_pixels=cfg.trigger_size,
         image_size=32,
-        watermark_class=0,
+        watermark_class=cfg.watermark_class,
+        blend_alpha=cfg.trigger_blend_alpha,
     )
     triggered_pairs, ssim_scores = trigger.build_trigger_dataset(
         server_ref,
-        n_triggers=50,
+        n_triggers=cfg.n_trigger_queries,
         seed=args.seed,
         normalized_input=True,
     )
@@ -437,7 +446,7 @@ def main() -> None:
     g = torch.Generator().manual_seed(args.seed)
     clean_ref_loader: DataLoader[Any] = DataLoader(
         server_ref,
-        batch_size=256,
+        batch_size=cfg.clean_ref_batch_size,
         shuffle=True,
         generator=g,
     )
