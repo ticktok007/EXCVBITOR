@@ -121,3 +121,46 @@ def test_no_pyyaml_imported_in_production_modules() -> None:
                         assert alias.name != "yaml", f"PyYAML imported in {py_file}"
                 elif isinstance(node, ast.ImportFrom):
                     assert node.module != "yaml", f"PyYAML imported in {py_file}"
+
+
+def test_load_missing_config_raises_file_not_found(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        load_experiment_config(tmp_path / "does_not_exist.yaml")
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"n_clients": 0},
+        {"krum_f": -1},
+        {"rounds": 0},
+        {"local_epochs": 0},
+        {"lr": 0.0},
+        {"min_lr": -0.1},
+        {"warmup_rounds": -1},
+        {"momentum": 1.0},
+        {"server_momentum": 1.0},
+        {"weight_decay": -0.01},
+        {"batch_size": 0},
+        {"alpha_dirichlet": 0.0},
+        {"num_gpus_per_client": -0.5},
+        {"watermark_lr": 0.0},
+        {"watermark_K_max": 0},
+        {"watermark_momentum": 1.0},
+        {"early_stop_threshold": 0.0},
+        {"clean_interleave_every": -1},
+        {"clean_lr_scale": 0.0},
+        {"clean_ref_batch_size": 0},
+        {"trigger_size": 0},
+        {"trigger_blend_alpha": 1.5},
+        {"watermark_class": 10},
+        {"n_trigger_queries": 0},
+        {"n_seeds_headline": 0},
+        {"n_seeds_sweep": 0},
+    ],
+)
+def test_experiment_config_rejects_out_of_range_fields(overrides: dict[str, object]) -> None:
+    base = load_experiment_config_from_str(_MINIMAL_VALID_YAML)
+    kwargs = {**base.__dict__, **overrides}
+    with pytest.raises(ValueError):
+        ExperimentConfig(**kwargs)

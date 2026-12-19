@@ -9,8 +9,10 @@ import pytest
 
 from config.mlflow_setup import (
     REQUIRED_EXPERIMENTS,
+    _sync_existing_auth_db_admin,
     assert_safe_artifact_path,
     assert_safe_mlflow_payload,
+    configure_mlflow,
     ensure_mlflow_experiments,
     load_dotenv_into_environ,
     provision_local_mlflow_auth,
@@ -120,3 +122,24 @@ def test_ensure_mlflow_experiments_creates_four_required_experiments(tmp_path: P
         env_path=tmp_path / "nonexistent.env",
     )
     assert exp_ids_again == exp_ids
+
+
+def test_configure_mlflow_and_sync_existing_auth_db(tmp_path: Path) -> None:
+    local_store = (tmp_path / "mlruns_cfg").as_uri()
+    uri = configure_mlflow(
+        tracking_uri=local_store,
+        experiment_name="baseline",
+        env_path=tmp_path / "nonexistent.env",
+    )
+    assert uri == local_store
+
+    # Unsupported URI scheme raises ValueError.
+    with pytest.raises(ValueError, match="Unsupported"):
+        validate_localhost_tracking_uri("ftp://127.0.0.1:5000")
+
+    # Syncing existing auth SQLite DB creates and then updates admin credentials cleanly.
+    db_file = (tmp_path / "sync_auth.db").resolve()
+    sqlite_uri = f"sqlite:///{db_file.as_posix()}" if not db_file.as_posix().startswith("/") else f"sqlite:////{db_file.as_posix().lstrip('/')}"
+    _sync_existing_auth_db_admin(sqlite_uri, "fedmark_admin", "first_pw_123456")
+    _sync_existing_auth_db_admin(sqlite_uri, "fedmark_admin", "second_pw_654321")
+    assert db_file.exists()

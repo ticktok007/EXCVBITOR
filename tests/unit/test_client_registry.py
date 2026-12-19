@@ -168,3 +168,33 @@ def test_live_flwr_1_8_0_observed_node_id_registered(tmp_path: Path) -> None:
     assert len(observed_cids) == 1
     assert isinstance(observed_cids[0], str) and len(observed_cids[0]) > 0
     assert registry.get_fingerprint_index(observed_cids[0]) == 0
+    assert registry.all_mappings() == {observed_cids[0]: 0}
+    assert registry.get_public_key_pem(observed_cids[0]) is None
+
+
+def test_container_entrypoints_helpers_and_registry_fedavg(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from client.run_client import _build_smoke_dataset
+    from client.run_client import parse_args as parse_client_args
+    from server.run_server import RegistryFedAvg
+    from server.run_server import parse_args as parse_server_args
+
+    ds = _build_smoke_dataset(cid=0, n_samples=16)
+    assert len(ds) == 16
+    x0, y0 = ds[0]
+    assert tuple(x0.shape) == (3, 32, 32)
+    assert 0 <= int(y0) < 10
+
+    monkeypatch.setattr("sys.argv", ["run_client.py", "--cid", "2", "--server", "localhost:8080"])
+    c_args = parse_client_args()
+    assert c_args.cid == 2 and c_args.server == "localhost:8080"
+
+    monkeypatch.setattr("sys.argv", ["run_server.py", "--rounds", "3", "--min-clients", "3"])
+    s_args = parse_server_args()
+    assert s_args.rounds == 3 and s_args.min_clients == 3
+
+    reg = ClientRegistry(tmp_path / "srv_reg.json")
+    strat = RegistryFedAvg(registry=reg, log_to_mlflow=False)
+    assert strat.registry is reg
